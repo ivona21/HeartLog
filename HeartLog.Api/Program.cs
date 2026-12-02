@@ -30,7 +30,10 @@ HeartLog.BLL.Models.Agreements.LegalReleaseLoader.VerifyHistoricalSnapshots(
 var legalRelease = HeartLog.BLL.Models.Agreements.LegalReleaseLoader.Load(
     Path.Combine(AppContext.BaseDirectory, "legal", "legal-release.json"),
     Path.Combine(AppContext.BaseDirectory, "legal", "shared"),
-    publicationReady: !builder.Environment.IsDevelopment());
+    publicationReady: HeartLog.BLL.Models.Agreements.LegalReleasePolicy.RequiresPublication(
+        builder.Environment.IsDevelopment(),
+        builder.Configuration["IS_PULL_REQUEST"],
+        builder.Configuration["LEGAL_RELEASE_MODE"]));
 builder.Services.AddSingleton(legalRelease);
 // Construct before migrations or hosted services run: invalid/missing keys fail startup.
 var entryEncryption = new HeartLog.BLL.Services.Encryption.EntryEncryption(

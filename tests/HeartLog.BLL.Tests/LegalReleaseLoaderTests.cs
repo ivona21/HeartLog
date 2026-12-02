@@ -7,6 +7,34 @@ namespace HeartLog.BLL.Tests;
 
 public sealed class LegalReleaseLoaderTests
 {
+    [Theory]
+    [InlineData(false, "true", "development", false)]
+    [InlineData(false, "TRUE", "DEVELOPMENT", false)]
+    [InlineData(true, null, null, false)]
+    [InlineData(false, null, "development", true)]
+    [InlineData(false, "false", "development", true)]
+    [InlineData(false, "true", "production", true)]
+    [InlineData(false, "true", null, true)]
+    [InlineData(false, null, null, true)]
+    public void PublicationPolicyRequiresExplicitPreviewOptIn(bool development, string? pullRequest, string? mode, bool requiresPublication)
+    {
+        Assert.Equal(requiresPublication, LegalReleasePolicy.RequiresPublication(development, pullRequest, mode));
+        using var fixture = new Fixture();
+        if (requiresPublication)
+            Assert.Throws<InvalidDataException>(() => LegalReleaseLoader.Load(fixture.Selector, fixture.Root, requiresPublication));
+        else
+            Assert.Equal("draft", LegalReleaseLoader.Load(fixture.Selector, fixture.Root, requiresPublication).Status);
+    }
+
+    [Fact]
+    public void PreviewStillRejectsHashMismatches()
+    {
+        using var fixture = new Fixture();
+        File.AppendAllText(Path.Combine(fixture.Root, "terms.md"), "tampered");
+        var requiresPublication = LegalReleasePolicy.RequiresPublication(false, "true", "development");
+        Assert.Throws<InvalidDataException>(() => LegalReleaseLoader.Load(fixture.Selector, fixture.Root, requiresPublication));
+    }
+
     [Fact]
     public void DraftLoadsOnlyAfterExactByteHashVerification()
     {

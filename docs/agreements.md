@@ -7,10 +7,13 @@ on the exact file bytes. It also verifies the historic `2026-11-23` snapshots
 against their pre-existing hashes. The publish output includes both the shared
 content and historical snapshots; runtime never fetches from GitHub.
 
-The current selection is a **draft**, intended only for local integration.
-Development verification accepts it; publication verification and a
-non-Development application startup reject it. Draft runtime requires
-`ASPNETCORE_ENVIRONMENT=Development` in an isolated environment.
+The current selection is a **draft**, intended only for local integration and
+explicitly opted-in PR previews. Development verification accepts it; publication
+verification and ordinary non-Development startup reject it. Local Development
+continues to accept drafts. In a Render PR preview, runtime accepts drafts only
+when both `IS_PULL_REQUEST=true` and `LEGAL_RELEASE_MODE=development` are present.
+Both variables must be available at runtime; the Docker build argument alone does
+not configure the running container. Hash, file and schema checks always apply.
 
 ## Requests
 
