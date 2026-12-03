@@ -225,6 +225,12 @@ if (allowedCorsOrigins.Length == 0)
     ];
 }
 
+// TEMPORARY PREVIEW ORIGIN: remove before merging this branch.
+allowedCorsOrigins = allowedCorsOrigins
+    .Append("https://a7da8e8f-heartlog.ivonamalekovic.workers.dev")
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 if (!string.IsNullOrWhiteSpace(configuredFrontendBaseUrl))
 {
     allowedCorsOrigins = allowedCorsOrigins
