@@ -227,7 +227,7 @@ if (allowedCorsOrigins.Length == 0)
 
 // TEMPORARY PREVIEW ORIGIN: remove before merging this branch.
 allowedCorsOrigins = allowedCorsOrigins
-    .Append("https://feature-integration-heartlog.ivonamalekovic.workers.dev/")
+    .Append("https://feature-integration-heartlog.ivonamalekovic.workers.dev")
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 
