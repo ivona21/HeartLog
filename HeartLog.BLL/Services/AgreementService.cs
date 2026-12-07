@@ -26,7 +26,7 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
             var latest = events.Where(x => x.AgreementKey == requirement.Key)
                 .OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id).FirstOrDefault();
             return new AgreementStatus(requirement.Key, requirement.Version, requirement.Sha256, requirement.Url, requirement.Statement,
-                latest?.Version, latest?.Action, latest is null || latest.Action == "withdrawn" || latest.Version != requirement.Version || latest.ContentHash != requirement.Sha256);
+                latest?.Version, latest?.Action, latest is null || latest.Action == AgreementAction.Withdrawn || latest.Version != requirement.Version || latest.ContentHash != requirement.Sha256);
         }).ToArray();
     }
 
@@ -42,7 +42,7 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
             if (existing.Count != 0)
             {
                 var same = existing.Count == 1 && existing[0].AgreementKey == AgreementCatalog.JournalProcessing &&
-                    existing[0].Action == "granted" && existing[0].Statement == command.Statement &&
+                    existing[0].Action == AgreementAction.Granted && existing[0].Statement == command.Statement &&
                     (existing[0].ConsentId ?? "") == (command.ConsentId ?? "") && (existing[0].Version ?? "") == (command.ConsentVersion ?? "") &&
                     (existing[0].ContentHash ?? "") == (command.ContentHash ?? "");
                 result = same ? AgreementResult.Success : AgreementResult.SubmissionIdReused;
@@ -55,7 +55,7 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
             if (!current && !legacy) { result = AgreementResult.Outdated; return; }
             repository.AddEvents([new AgreementEvent
             {
-                UserId = user.Id, AgreementKey = AgreementCatalog.JournalProcessing, Action = "granted", Statement = command.Statement, Source = "journalPrompt",
+                UserId = user.Id, AgreementKey = AgreementCatalog.JournalProcessing, Action = AgreementAction.Granted, Statement = command.Statement, Source = "journalPrompt",
                 ConsentId = EmptyToNull(command.ConsentId), Version = EmptyToNull(command.ConsentVersion), ContentHash = EmptyToNull(command.ContentHash),
                 OccurredAtUtc = DateTime.UtcNow, SubmissionId = command.SubmissionId
             }]);
@@ -85,7 +85,7 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
             repository.AddEvents(command.Items.Select(item => new AgreementEvent
             {
                 UserId = user.Id, AgreementKey = item.Key, Version = item.Version, ContentHash = EmptyToNull(item.ContentHash),
-                Action = item.Key == AgreementCatalog.PrivacyPolicy ? "acknowledged" : "accepted", Source = "agreementPrompt", OccurredAtUtc = now, SubmissionId = command.SubmissionId
+                Action = item.Key == AgreementCatalog.PrivacyPolicy ? AgreementAction.Acknowledged : AgreementAction.Accepted, Source = "agreementPrompt", OccurredAtUtc = now, SubmissionId = command.SubmissionId
             }));
             await repository.SaveChangesAsync(ct);
         }, ct);

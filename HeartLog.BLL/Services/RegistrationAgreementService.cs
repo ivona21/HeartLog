@@ -58,8 +58,8 @@ public sealed class RegistrationAgreementService(
             if (!await agreementsRepository.TryConsumeIntentAsync(intent.Id, now, cancellationToken)) return;
             agreementsRepository.AddEvents(new[]
             {
-                Create(AgreementCatalog.Terms, intent.TermsVersion, intent.TermsHash, "accepted"),
-                Create(AgreementCatalog.PrivacyPolicy, intent.PrivacyPolicyVersion, intent.PrivacyPolicyHash, "acknowledged")
+                Create(AgreementCatalog.Terms, intent.TermsVersion, intent.TermsHash, AgreementAction.Accepted),
+                Create(AgreementCatalog.PrivacyPolicy, intent.PrivacyPolicyVersion, intent.PrivacyPolicyHash, AgreementAction.Acknowledged)
             });
             await agreementsRepository.SaveChangesAsync(cancellationToken);
             AgreementEvent Create(string key, string version, string? hash, string action) => new()
