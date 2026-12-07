@@ -141,9 +141,12 @@ internal sealed class PostgresTestHost : IAsyncDisposable
         builder.Services.AddSingleton(Legal);
         builder.Services.AddSingleton(new EntryEncryption(Key));
         builder.Services.AddScoped<IEmotionEntryService, EmotionEntryService>();
-        builder.Services.AddScoped<HeartLog.Api.Services.RegistrationAgreementService>();
+        builder.Services.AddScoped<IAgreementRepository, AgreementRepository>();
+        builder.Services.Configure<HeartLog.BLL.Models.Agreements.LegalSettings>(builder.Configuration.GetSection("Legal"));
+        builder.Services.AddScoped<IAgreementService, HeartLog.BLL.Services.AgreementService>();
+        builder.Services.AddScoped<IRegistrationAgreementService, HeartLog.BLL.Services.RegistrationAgreementService>();
         builder.Services.AddScoped<HeartLog.Api.Services.JournalConsentFilter>();
-        builder.Services.AddScoped<HeartLog.Api.Services.JournalConsentService>();
+        builder.Services.AddScoped<IJournalConsentService, HeartLog.BLL.Services.JournalConsentService>();
         builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<IEmotionsRepository, EmotionsRepository>();

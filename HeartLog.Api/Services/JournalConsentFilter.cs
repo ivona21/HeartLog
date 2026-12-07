@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace HeartLog.Api.Services;
 
-public sealed class JournalConsentFilter(JournalConsentService consent, ICurrentUserService users) : IAsyncActionFilter
+public sealed class JournalConsentFilter(IJournalConsentService consent, ICurrentUserService users) : IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
