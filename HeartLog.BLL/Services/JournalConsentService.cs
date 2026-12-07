@@ -9,6 +9,6 @@ public sealed class JournalConsentService(IAgreementRepository repository) : IJo
     public async Task<string> GetStatusAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var action = await repository.GetLatestActionAsync(userId, AgreementCatalog.JournalProcessing, cancellationToken);
-        return action switch { "granted" => "granted", "withdrawn" => "withdrawn", _ => "notGranted" };
+        return action switch { AgreementAction.Granted => JournalConsentStatus.Granted, AgreementAction.Withdrawn => JournalConsentStatus.Withdrawn, _ => JournalConsentStatus.NotGranted };
     }
 }

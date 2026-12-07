@@ -1,3 +1,4 @@
+using HeartLog.BLL.Models.Agreements;
 using HeartLog.BLL.Diagnostics;
 using HeartLog.BLL.Services.Encryption;
 using HeartLog.BLL.Exceptions;
@@ -228,7 +229,7 @@ public class EmotionEntryService : IEmotionEntryService
     private async Task EnsureConsentAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (userId == Guid.Empty) throw new UnauthorizedAccessException("Authenticated user id was not found.");
-        if (await _consent.GetStatusAsync(userId, cancellationToken) != "granted")
+        if (await _consent.GetStatusAsync(userId, cancellationToken) != JournalConsentStatus.Granted)
             throw new JournalConsentRequiredException();
     }
 }

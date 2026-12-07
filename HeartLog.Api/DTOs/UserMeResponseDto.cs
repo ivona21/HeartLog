@@ -1,3 +1,5 @@
+using HeartLog.BLL.Models.Agreements;
+
 namespace HeartLog.Api.DTOs;
 
 public class UserMeResponseDto
@@ -10,5 +12,5 @@ public class UserMeResponseDto
 
 public sealed class JournalConsentStatusDto
 {
-    public string Status { get; set; } = "notGranted";
+    public string Status { get; set; } = JournalConsentStatus.NotGranted;
 }
