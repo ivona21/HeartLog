@@ -53,9 +53,24 @@ internal sealed class PostgresTestHost : IAsyncDisposable
     public static readonly Guid Calm = Guid.Parse("55555555-5555-4555-8555-555555555555");
     public static readonly Guid Hope = Guid.Parse("66666666-6666-4666-8666-666666666666");
     public const string Key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
-    public static HeartLog.BLL.Models.Agreements.LegalRelease Legal => HeartLog.BLL.Models.Agreements.LegalReleaseLoader.Load(
-        Path.Combine(AppContext.BaseDirectory, "legal", "legal-release.json"),
-        Path.Combine(AppContext.BaseDirectory, "legal", "shared"), false);
+    public static HeartLog.BLL.Models.Agreements.LegalRelease Legal
+    {
+        get
+        {
+            var legalDirectory = Path.Combine(AppContext.BaseDirectory, "legal");
+            try
+            {
+                return HeartLog.BLL.Models.Agreements.LegalReleaseLoader.Load(
+                    Path.Combine(legalDirectory, "legal-release.json"),
+                    Path.Combine(legalDirectory, "shared"), false);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new InvalidOperationException(
+                    $"Legal test content is missing from '{legalDirectory}'. Check that the API project's legal content files were copied to the test output.", exception);
+            }
+        }
+    }
     private readonly string _adminConnection;
     private readonly string _database = "heartlog_integration_" + Guid.NewGuid().ToString("N");
     private WebApplication? _app;
