@@ -5,6 +5,7 @@ using HeartLog.Api.Services;
 using HeartLog.BLL.Exceptions;
 using HeartLog.BLL.Interfaces;
 using HeartLog.BLL.Models.Auth;
+using HeartLog.BLL.Models.Agreements;
 using HeartLog.DAL.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,16 +25,16 @@ public class AuthController : ControllerBase
     private readonly ICurrentUserService _currentUserService;
     private readonly IHostEnvironment _environment;
     private readonly IConfiguration _configuration;
-    private readonly RegistrationAgreementService _registrationAgreements;
-    private readonly JournalConsentService _journalConsent;
+    private readonly IRegistrationAgreementService _registrationAgreements;
+    private readonly IJournalConsentService _journalConsent;
 
     public AuthController(
         IUserService userService,
         ICurrentUserService currentUserService,
         IHostEnvironment environment,
         IConfiguration configuration,
-        RegistrationAgreementService registrationAgreements,
-        JournalConsentService journalConsent)
+        IRegistrationAgreementService registrationAgreements,
+        IJournalConsentService journalConsent)
     {
         _userService = userService;
         _currentUserService = currentUserService;
@@ -55,9 +56,12 @@ public class AuthController : ControllerBase
     {
         if (userDto.Agreements is null || !userDto.Agreements.TermsAccepted || !userDto.Agreements.PrivacyPolicyAcknowledged)
             return BadRequest(new ErrorResponse { Code = ApiErrorCode.ValidationFailed, Message = "Both decisions are required." });
-        if (!_registrationAgreements.Valid(userDto.Agreements))
+        var input = userDto.Agreements;
+        var decisions = new RegistrationDecisions(input.TermsAccepted, input.PrivacyPolicyAcknowledged,
+            input.TermsVersion, input.PrivacyPolicyVersion, input.TermsHash, input.PrivacyPolicyHash);
+        if (!_registrationAgreements.Valid(decisions))
             return Conflict(new LegalConflictResponse("legal_content_outdated"));
-        var registration = await _registrationAgreements.RegisterAsync(userDto.Email, userDto.Password, userDto.Agreements!);
+        var registration = await _registrationAgreements.RegisterAsync(userDto.Email, userDto.Password, decisions);
 
         return Ok(new ApiResponse<AuthRegistrationResponseDto>(
             Success: true,

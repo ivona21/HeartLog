@@ -2,6 +2,7 @@ using HeartLog.BLL.Exceptions;
 using HeartLog.BLL.Services.Encryption;
 using HeartLog.DAL.Interfaces;
 using HeartLog.DAL.Models;
+using HeartLog.BLL.Interfaces;
 
 namespace HeartLog.BLL.Tests;
 
@@ -80,7 +81,30 @@ public sealed class EmotionEntryServiceTests
     }
 
     private static EmotionEntryService Service(Entries entries) => new(new Emotions(), entries,
-        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="));
+        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"));
+
+    [Theory]
+    [InlineData("notGranted")]
+    [InlineData("withdrawn")]
+    public async Task JournalOperationsRequireConsentEvenWithoutHttpFilter(string status)
+    {
+        var entries = new Entries();
+        var service = new EmotionEntryService(new Emotions(), entries,
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent(status));
+        var owner = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetAllByUserAsync(owner));
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetSummaryAsync(owner));
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.CreateEmotionEntryAsync(owner, ["joy"], "joy", null, null));
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.UpdateEmotionEntryAsync(owner, id, ["joy"], "joy", null, null));
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.DeleteEmotionEntryAsync(owner, id));
+        Assert.Equal(0, entries.Saves);
+    }
+
+    private sealed class Consent(string status) : IJournalConsentService
+    {
+        public Task<string> GetStatusAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(status);
+    }
 
     private sealed class Emotions : IEmotionsRepository
     {

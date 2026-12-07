@@ -65,6 +65,9 @@ try
     builder.Services.AddSingleton<ICurrentUserService>(new ProfileUser(owner));
     builder.Services.AddScoped<IEmotionEntriesRepository, EmotionEntriesRepository>();
     builder.Services.AddScoped<IEmotionsRepository, EmotionsRepository>();
+    builder.Services.AddScoped<IAgreementRepository, AgreementRepository>();
+    builder.Services.AddScoped<IJournalConsentService, HeartLog.BLL.Services.JournalConsentService>();
+    builder.Services.AddScoped<HeartLog.Api.Services.JournalConsentFilter>();
     builder.Services.AddScoped<IEmotionEntryService, EmotionEntryService>();
     builder.Services.AddAuthentication("profile").AddScheme<AuthenticationSchemeOptions, ProfileAuth>("profile", _ => { });
     builder.Services.AddAuthorization();
