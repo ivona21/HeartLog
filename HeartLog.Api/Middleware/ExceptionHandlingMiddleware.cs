@@ -51,12 +51,20 @@ public class ExceptionHandlingMiddleware
             or ExternalAuthenticationException
             or InvalidEmotionEntryException
             or EmotionEntryNotFoundException
+            or JournalConsentRequiredException
             or UnauthorizedAccessException;
     }
 
     private static async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         context.Response.ContentType = "application/json";
+
+        if (exception is JournalConsentRequiredException)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { code = "journal_consent_required", message = "Journal processing consent is required." });
+            return;
+        }
 
         var error = MapException(exception);
         context.Response.StatusCode = (int)error.StatusCode;
