@@ -112,8 +112,11 @@ internal sealed class PostgresTestHost : IAsyncDisposable
             if (!legacy && withAgreements)
             {
                 foreach (var id in new[] { Owner, Other })
+                {
                     db.AgreementEvents.Add(new AgreementEvent { UserId = id, AgreementKey = HeartLog.BLL.Models.Agreements.AgreementCatalog.JournalProcessing,
                         Action = "granted", Source = "test", OccurredAtUtc = DateTime.UtcNow, SubmissionId = Guid.NewGuid() });
+                    AddCurrentAgreements(db, id);
+                }
                 await db.SaveChangesAsync();
             }
             return host;
@@ -127,6 +130,19 @@ internal sealed class PostgresTestHost : IAsyncDisposable
 
     public ApplicationDbContext CreateDb() => new(new DbContextOptionsBuilder<ApplicationDbContext>()
         .UseNpgsql(ConnectionString).Options);
+
+    public static void AddCurrentAgreements(ApplicationDbContext db, Guid userId)
+    {
+        var legal = Legal;
+        var submissionId = Guid.NewGuid();
+        foreach (var (key, version, hash, action) in new[]
+        {
+            ("terms", legal.Terms.Version, legal.Terms.Sha256, "accepted"),
+            ("privacyPolicy", legal.Privacy.Version, legal.Privacy.Sha256, "acknowledged")
+        })
+            db.AgreementEvents.Add(new AgreementEvent { UserId = userId, AgreementKey = key, Version = version,
+                ContentHash = hash, Action = action, Source = "test", OccurredAtUtc = DateTime.UtcNow, SubmissionId = submissionId });
+    }
 
     public async Task MigrateAsync(string? target = null)
     {

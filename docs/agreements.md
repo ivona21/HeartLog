@@ -70,7 +70,13 @@ return `403 journal_consent_required` when no grant is active.
 Authenticated users can review `GET /api/agreements/me` and submit Terms and
 privacy decisions to `POST /api/agreements/me`, using a unique `submissionId`
 and `items` containing `key`, `version`, and `contentHash`. Old versions and
-hashes are not accepted for new decisions. Existing consent events remain in
+hashes are not accepted for new decisions. Journal endpoints require both
+current decisions; otherwise they return HTTP 403 with code
+`agreements_required`. Authentication, account management, agreement review,
+and agreement submission remain available so the user can resolve the prompt.
+The frontend should display the corresponding current documents, submit the
+required decisions, and retry the preserved journal request. A change to either
+the version or hash makes that document require a new decision. Existing consent events remain in
 force regardless of later wording changes; this release does not implement
 withdrawal and does not silently withdraw or re-grant consent.
 
