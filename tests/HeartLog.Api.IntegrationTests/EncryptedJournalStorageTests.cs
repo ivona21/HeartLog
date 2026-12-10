@@ -171,6 +171,7 @@ public sealed class EncryptedJournalStorageTests
             db.AgreementEvents.Add(new HeartLog.DAL.Models.AgreementEvent { UserId = PostgresTestHost.Owner,
                 AgreementKey = HeartLog.BLL.Models.Agreements.AgreementCatalog.JournalProcessing,
                 Action = "granted", Source = "test", OccurredAtUtc = DateTime.UtcNow, SubmissionId = Guid.NewGuid() });
+            PostgresTestHost.AddCurrentAgreements(db, PostgresTestHost.Owner);
             await db.SaveChangesAsync();
         }
         await AssertNoLegacyStorageAsync(host);

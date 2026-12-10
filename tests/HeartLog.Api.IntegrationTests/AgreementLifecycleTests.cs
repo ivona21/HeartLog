@@ -80,6 +80,7 @@ public sealed class AgreementLifecycleTests
         Assert.All(before!, x => Assert.True(x!["actionRequired"]!.GetValue<bool>()));
         using var denied = await owner.GetAsync("/api/emotion-entries");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal("agreements_required", (await denied.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
         using var deniedSave = await owner.PostAsJsonAsync("/api/emotion-entries", new CreateEmotionEntryRequest
         { EmotionKeys = ["test-joy"], PrimaryEmotionKey = "test-joy", OccurredAt = DateTime.UtcNow });
         Assert.Equal(HttpStatusCode.Forbidden, deniedSave.StatusCode);
@@ -88,6 +89,14 @@ public sealed class AgreementLifecycleTests
         Assert.Equal("notGranted", me!["data"]!["journalConsent"]!["status"]!.GetValue<string>());
 
         var legal = PostgresTestHost.Legal;
+        using var partial = await owner.PostAsJsonAsync("/api/agreements/me", new
+        {
+            submissionId = Guid.NewGuid(),
+            items = new[] { new { key = AgreementCatalog.Terms, version = legal.Terms.Version, contentHash = legal.Terms.Sha256 } }
+        });
+        Assert.Equal(HttpStatusCode.NoContent, partial.StatusCode);
+        using var stillDenied = await owner.GetAsync("/api/emotion-entries");
+        Assert.Equal("agreements_required", (await stillDenied.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
         var prompt = await owner.GetFromJsonAsync<JsonObject>("/api/agreements/journal-consent/statement");
         Assert.Equal(legal.Consent.Id, prompt!["consentId"]!.GetValue<string>());
         Assert.Equal(legal.ConsentFile.Sha256, prompt["contentHash"]!.GetValue<string>());
@@ -147,6 +156,16 @@ public sealed class AgreementLifecycleTests
         });
         Assert.Equal(HttpStatusCode.Conflict, forgedHash.StatusCode);
         Assert.Equal(legal.Terms.Sha256, await host.ScalarAsync("SELECT \"ContentHash\" FROM \"AgreementEvents\" WHERE \"AgreementKey\"='terms' AND \"UserId\"=@user", ("user", PostgresTestHost.Owner)));
+        var outdatedEventId = Guid.NewGuid();
+        await host.ScalarAsync("""
+            INSERT INTO "AgreementEvents" ("Id", "UserId", "AgreementKey", "Version", "ContentHash", "Action", "Source", "OccurredAtUtc", "SubmissionId")
+            VALUES (@id, @user, 'terms', @version, @hash, 'accepted', 'test', @time, @submission) RETURNING 1
+            """, ("id", outdatedEventId), ("user", PostgresTestHost.Owner), ("version", legal.Terms.Version),
+            ("hash", new string('0', 64)), ("time", DateTime.UtcNow.AddSeconds(1)), ("submission", Guid.NewGuid()));
+        using var outdated = await owner.GetAsync("/api/emotion-entries");
+        Assert.Equal("agreements_required", (await outdated.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
+        await host.ScalarAsync("UPDATE \"AgreementEvents\" SET \"OccurredAtUtc\"=@time WHERE \"Id\"=@id RETURNING 1",
+            ("time", DateTime.UtcNow.AddDays(-1)), ("id", outdatedEventId));
         await host.ScalarAsync("""
             INSERT INTO "AgreementEvents" ("Id", "UserId", "AgreementKey", "Action", "Source", "OccurredAtUtc", "SubmissionId")
             VALUES (@id, @user, 'journalProcessing', 'withdrawn', 'test', @time, @submission) RETURNING 1
