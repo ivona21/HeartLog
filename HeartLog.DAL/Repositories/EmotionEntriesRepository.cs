@@ -7,6 +7,8 @@ namespace HeartLog.DAL.Repositories;
 
 public class EmotionEntriesRepository : IEmotionEntriesRepository
 {
+    public Task<int> DeleteAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.EmotionEntries.Where(entry => entry.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     private readonly ApplicationDbContext _context;
 
     public EmotionEntriesRepository(ApplicationDbContext context)

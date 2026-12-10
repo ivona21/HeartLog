@@ -16,19 +16,22 @@ public class EmotionEntryService : IEmotionEntryService
     private readonly IEmotionEntriesRepository _emotionEntriesRepository;
     private readonly IJournalConsentService _consent;
     private readonly IAgreementService _agreements;
+    private readonly IJournalLock _journalLock;
 
     public EmotionEntryService(
         IEmotionsRepository emotionsRepository,
         IEmotionEntriesRepository emotionEntriesRepository,
         EntryEncryption encryption,
         IJournalConsentService consent,
-        IAgreementService agreements)
+        IAgreementService agreements,
+        IJournalLock journalLock)
     {
         _encryption = encryption;
         _emotionsRepository = emotionsRepository;
         _emotionEntriesRepository = emotionEntriesRepository;
         _consent = consent;
         _agreements = agreements;
+        _journalLock = journalLock;
     }
 
     public async Task<IReadOnlyList<EmotionEntryResult>> GetAllByUserAsync(
@@ -110,6 +113,17 @@ public class EmotionEntryService : IEmotionEntryService
         => SaveEntryAsync(userId, entryId, emotionKeys, primaryEmotionKey, comment, occurredAt, cancellationToken);
 
     private async Task<EmotionEntryResult> SaveEntryAsync(
+        Guid userId, Guid? entryId, IReadOnlyList<string> emotionKeys, string primaryEmotionKey,
+        string? comment, DateTime? occurredAt, CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty) throw new UnauthorizedAccessException("Authenticated user id was not found.");
+        EmotionEntryResult? result = null;
+        await _journalLock.WithLockAsync(userId, async () =>
+            result = await SaveEntryCoreAsync(userId, entryId, emotionKeys, primaryEmotionKey, comment, occurredAt, cancellationToken), cancellationToken);
+        return result!;
+    }
+
+    private async Task<EmotionEntryResult> SaveEntryCoreAsync(
         Guid userId, Guid? entryId, IReadOnlyList<string> emotionKeys, string primaryEmotionKey,
         string? comment, DateTime? occurredAt, CancellationToken cancellationToken)
     {
@@ -202,15 +216,17 @@ public class EmotionEntryService : IEmotionEntryService
         Guid entryId,
         CancellationToken cancellationToken = default)
     {
-        await EnsureConsentAsync(userId, cancellationToken);
-
-        var deleted = await _emotionEntriesRepository.DeleteByIdAndUserIdAsync(
-            entryId, userId, cancellationToken);
-
-        if (!deleted)
+        if (userId == Guid.Empty) throw new UnauthorizedAccessException("Authenticated user id was not found.");
+        await _journalLock.WithLockAsync(userId, async () =>
         {
-            throw new EmotionEntryNotFoundException();
-        }
+            await EnsureConsentAsync(userId, cancellationToken);
+
+            var deleted = await _emotionEntriesRepository.DeleteByIdAndUserIdAsync(
+                entryId, userId, cancellationToken);
+
+            if (!deleted)
+                throw new EmotionEntryNotFoundException();
+        }, cancellationToken);
     }
 
     public async Task<EmotionEntriesSummary> GetSummaryAsync(

@@ -82,7 +82,7 @@ public sealed class EmotionEntryServiceTests
     }
 
     private static EmotionEntryService Service(Entries entries) => new(new Emotions(), entries,
-        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(false));
+        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(false), new JournalLock());
 
     [Theory]
     [InlineData("notGranted")]
@@ -91,7 +91,7 @@ public sealed class EmotionEntryServiceTests
     {
         var entries = new Entries();
         var service = new EmotionEntryService(new Emotions(), entries,
-            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent(status), new Agreements(false));
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent(status), new Agreements(false), new JournalLock());
         var owner = Guid.NewGuid();
         var id = Guid.NewGuid();
         await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetAllByUserAsync(owner));
@@ -107,7 +107,7 @@ public sealed class EmotionEntryServiceTests
     {
         var entries = new Entries();
         var service = new EmotionEntryService(new Emotions(), entries,
-            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(true));
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(true), new JournalLock());
         var owner = Guid.NewGuid();
         var id = Guid.NewGuid();
         await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.GetAllByUserAsync(owner));
@@ -125,7 +125,14 @@ public sealed class EmotionEntryServiceTests
         public IReadOnlyList<LegalRequirement> GetRequirements() => throw new NotSupportedException();
         public LegalRelease GetLegalRelease() => throw new NotSupportedException();
         public Task<AgreementResult> GrantConsentAsync(Guid providerId, ConsentCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgreementResult> WithdrawConsentAsync(Guid providerId, Guid submissionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AgreementResult> SubmitAsync(Guid providerId, AgreementCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class JournalLock : IJournalLock
+    {
+        public Task AcquireAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task WithLockAsync(Guid userId, Func<Task> action, CancellationToken cancellationToken = default) => action();
     }
 
     private sealed class Consent(string status) : IJournalConsentService
@@ -144,6 +151,7 @@ public sealed class EmotionEntryServiceTests
 
     private sealed class Entries : IEmotionEntriesRepository
     {
+        public Task<int> DeleteAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public EmotionEntry? Row;
         public int Saves;
         public Task AddAsync(EmotionEntry entry, CancellationToken cancellationToken = default) { Row = entry; return Task.CompletedTask; }

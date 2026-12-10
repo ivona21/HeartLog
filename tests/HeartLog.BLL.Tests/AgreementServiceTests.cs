@@ -27,7 +27,7 @@ public sealed class AgreementServiceTests
     [Fact]
     public async Task UnsupportedSubmissionIsRejectedWithoutAccessingPersistence()
     {
-        var service = new AgreementService(null!, null!, Legal, Options.Create(new LegalSettings()));
+        var service = new AgreementService(null!, null!, Legal, Options.Create(new LegalSettings()), null!, null!);
         var result = await service.SubmitAsync(Guid.NewGuid(), new AgreementCommand(Guid.NewGuid(),
             [new AgreementItem(AgreementCatalog.Terms, "v1", new string('0', 64))]));
         Assert.Equal(AgreementResult.Outdated, result);

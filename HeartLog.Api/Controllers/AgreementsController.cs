@@ -46,6 +46,20 @@ public class AgreementsController(IAgreementService agreements, ICurrentUserServ
     }
 
     [Authorize]
+    [HttpPost("journal-consent/withdraw")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(LegalConflictResponse), StatusCodes.Status409Conflict)]
+    [SwaggerOperation(OperationId = "Agreements_WithdrawJournalConsent")]
+    public async Task<IActionResult> WithdrawJournalConsent([FromBody] JournalConsentWithdrawal submission, CancellationToken cancellationToken)
+    {
+        if (submission.SubmissionId == Guid.Empty) return BadRequest(new { code = "submission_id_required" });
+        var user = await currentUser.GetCurrentUserAsync(User, cancellationToken);
+        if (user.SupabaseUserId is not Guid providerId) return Unauthorized();
+        return ToResponse(await agreements.WithdrawConsentAsync(providerId, submission.SubmissionId, cancellationToken));
+    }
+
+    [Authorize]
     [HttpGet("me")]
     [SwaggerOperation(OperationId = "Agreements_GetMine")]
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
@@ -104,4 +118,9 @@ public sealed class JournalConsentSubmission
     public string? ConsentId { get; set; }
     public string? ConsentVersion { get; set; }
     public string? ContentHash { get; set; }
+}
+
+public sealed class JournalConsentWithdrawal
+{
+    public Guid SubmissionId { get; set; }
 }
