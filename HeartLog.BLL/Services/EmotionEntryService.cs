@@ -15,17 +15,20 @@ public class EmotionEntryService : IEmotionEntryService
     private readonly IEmotionsRepository _emotionsRepository;
     private readonly IEmotionEntriesRepository _emotionEntriesRepository;
     private readonly IJournalConsentService _consent;
+    private readonly IAgreementService _agreements;
 
     public EmotionEntryService(
         IEmotionsRepository emotionsRepository,
         IEmotionEntriesRepository emotionEntriesRepository,
         EntryEncryption encryption,
-        IJournalConsentService consent)
+        IJournalConsentService consent,
+        IAgreementService agreements)
     {
         _encryption = encryption;
         _emotionsRepository = emotionsRepository;
         _emotionEntriesRepository = emotionEntriesRepository;
         _consent = consent;
+        _agreements = agreements;
     }
 
     public async Task<IReadOnlyList<EmotionEntryResult>> GetAllByUserAsync(
@@ -229,6 +232,8 @@ public class EmotionEntryService : IEmotionEntryService
     private async Task EnsureConsentAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (userId == Guid.Empty) throw new UnauthorizedAccessException("Authenticated user id was not found.");
+        if ((await _agreements.GetStatusAsync(userId, cancellationToken)).Any(status => status.ActionRequired))
+            throw new AgreementsRequiredException();
         if (await _consent.GetStatusAsync(userId, cancellationToken) != JournalConsentStatus.Granted)
             throw new JournalConsentRequiredException();
     }

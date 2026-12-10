@@ -1,6 +1,5 @@
 using HeartLog.Api.DTOs;
 using HeartLog.Api.Mappers;
-using HeartLog.Api.Services;
 using HeartLog.BLL.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +9,6 @@ namespace HeartLog.Api.Controllers;
 
 [ApiController]
 [Authorize]
-[TypeFilter(typeof(CurrentAgreementsFilter))]
 [Route("api/emotion-entries")]
 [Produces("application/json")]
 [SwaggerTag("Authenticated emotion entry endpoints.")]

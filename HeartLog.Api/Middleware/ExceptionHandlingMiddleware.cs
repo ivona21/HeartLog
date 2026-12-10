@@ -51,6 +51,7 @@ public class ExceptionHandlingMiddleware
             or ExternalAuthenticationException
             or InvalidEmotionEntryException
             or EmotionEntryNotFoundException
+            or AgreementsRequiredException
             or JournalConsentRequiredException
             or UnauthorizedAccessException;
     }
@@ -58,6 +59,13 @@ public class ExceptionHandlingMiddleware
     private static async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         context.Response.ContentType = "application/json";
+
+        if (exception is AgreementsRequiredException)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { code = "agreements_required", message = "Please review the current Terms and Privacy Policy." });
+            return;
+        }
 
         if (exception is JournalConsentRequiredException)
         {
