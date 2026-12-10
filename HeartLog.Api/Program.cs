@@ -108,6 +108,7 @@ builder.Services.AddScoped<IEmotionEntriesRepository, EmotionEntriesRepository>(
 builder.Services.AddScoped<EmotionSeeder>();
 builder.Services.AddScoped<IExternalAuthService, SupabaseAuthService>();
 builder.Services.AddScoped<IAgreementRepository, AgreementRepository>();
+builder.Services.AddScoped<IJournalLock, JournalLock>();
 builder.Services.Configure<HeartLog.BLL.Models.Agreements.LegalSettings>(builder.Configuration.GetSection("Legal"));
 builder.Services.AddScoped<IAgreementService, HeartLog.BLL.Services.AgreementService>();
 builder.Services.AddScoped<IRegistrationAgreementService, HeartLog.BLL.Services.RegistrationAgreementService>();

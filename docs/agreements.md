@@ -77,8 +77,24 @@ and agreement submission remain available so the user can resolve the prompt.
 The frontend should display the corresponding current documents, submit the
 required decisions, and retry the preserved journal request. A change to either
 the version or hash makes that document require a new decision. Existing consent events remain in
-force regardless of later wording changes; this release does not implement
-withdrawal and does not silently withdraw or re-grant consent.
+force regardless of later wording changes; the application does not silently
+withdraw or re-grant consent.
+
+## Withdrawing journal consent
+
+The frontend must explain that withdrawal permanently removes all of the user's
+journal entries from the live database and obtain explicit confirmation. Send an
+authenticated `POST /api/agreements/journal-consent/withdraw` with a fresh
+`submissionId` UUID. An empty ID returns 400 `submission_id_required`.
+The backend records a withdrawal and deletes the user's entries in one database
+transaction; success returns 204. Agreement history and the account remain.
+Refresh `GET /api/auth/me` to show the `withdrawn` status. A retry of the same
+withdrawal ID returns 204 without deleting later entries if the user has since
+granted consent again. Reusing an ID from another submission returns 409
+`submission_id_reused`. A new grant uses the existing consent flow.
+
+Deletion from the live database does not automatically remove copies from backups;
+backup retention and restoration procedures must account for withdrawals.
 
 ## History and rollout
 
@@ -110,7 +126,7 @@ isolated environment first.
 
 The unconfirmed duplicate-signup behavior remains unverified in the configured
 Supabase project because its live probe returned HTTP 500. Frontend integration,
-shared-content build integration, withdrawal, and additional failure/race tests
+shared-content build integration and additional failure/race tests
 remain unfinished. Do not deploy until those items and publication review are
 complete.
 
