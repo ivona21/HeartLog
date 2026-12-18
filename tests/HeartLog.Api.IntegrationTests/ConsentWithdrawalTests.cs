@@ -25,7 +25,8 @@ public sealed class ConsentWithdrawalTests
         Assert.Equal(1L, await host.ScalarAsync("SELECT count(*) FROM \"EmotionEntries\" WHERE \"UserId\"=@user", ("user", PostgresTestHost.Other)));
         var me = await owner.GetFromJsonAsync<JsonObject>("/api/auth/me");
         Assert.Equal("withdrawn", me!["data"]!["journalConsent"]!["status"]!.GetValue<string>());
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/emotion-entries")).StatusCode);
+        var empty = await owner.GetFromJsonAsync<ApiResponse<List<EmotionEntryResponse>>>("/api/emotion-entries");
+        Assert.Empty(empty!.Data!);
         var legal = PostgresTestHost.Legal;
         var grant = new { submissionId = Guid.NewGuid(), journalProcessingConsent = true, statement = legal.Consent.Statement,
             consentId = legal.Consent.Id, consentVersion = legal.Consent.Version, contentHash = legal.ConsentFile.Sha256 };

@@ -48,6 +48,9 @@ public class EmotionEntriesRepository : IEmotionEntriesRepository
             .CountAsync(entry => entry.UserId == userId, cancellationToken);
     }
 
+    public Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.EmotionEntries.AnyAsync(entry => entry.UserId == userId, cancellationToken);
+
     public async Task<DateTime?> GetLatestOccurredAtByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         return await _context.EmotionEntries
