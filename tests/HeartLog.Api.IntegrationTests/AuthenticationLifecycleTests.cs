@@ -60,7 +60,8 @@ public sealed class AuthenticationLifecycleTests
         Assert.Equal(2L, await host.ScalarAsync("SELECT count(*) FROM \"AgreementEvents\" e JOIN \"Users\" u ON u.\"Id\"=e.\"UserId\" WHERE u.\"SupabaseUserId\"=@id", ("id", id)));
         client.DefaultRequestHeaders.Add("X-Test-Subject", id.ToString());
         using var entries = await client.GetAsync("/api/emotion-entries");
-        Assert.Equal(HttpStatusCode.Forbidden, entries.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, entries.StatusCode);
+        Assert.Empty((await entries.Content.ReadFromJsonAsync<JsonObject>())!["data"]!.AsArray());
         provider.Reply("POST", "/auth/v1/token?grant_type=password", body: ScriptedSupabase.Session(id, Email));
         provider.Reply("GET", "/auth/v1/user", body: ScriptedSupabase.User(id, Email));
         provider.Reply("GET", "/auth/v1/user", body: new { id, email = Email, user_metadata = new { heartlog_registration_intent = intent } });

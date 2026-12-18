@@ -38,7 +38,15 @@ public class EmotionEntryService : IEmotionEntryService
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        await EnsureConsentAsync(userId, cancellationToken);
+        try
+        {
+            await EnsureConsentAsync(userId, cancellationToken);
+        }
+        catch (JournalConsentRequiredException)
+        {
+            if (await _emotionEntriesRepository.ExistsByUserIdAsync(userId, cancellationToken)) throw;
+            return [];
+        }
 
         List<EmotionEntry> entries;
         using (EntryReadDiagnostics.Source.StartActivity("entries.fetch"))

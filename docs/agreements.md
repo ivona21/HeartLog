@@ -64,8 +64,9 @@ for the user to accept. A stale value or statement returns HTTP 409 with
 `code: legal_content_outdated`; show the new content and obtain a fresh decision.
 An identical retry with the same submission ID returns 204; reuse for different
 data returns `409 submission_id_reused`. After a grant, refresh
-`GET /api/auth/me`, then retry saving the preserved draft. Journal endpoints
-return `403 journal_consent_required` when no grant is active.
+`GET /api/auth/me`, then retry saving the preserved draft. Journal operations
+return `403 journal_consent_required` when no grant is active, except that the
+entry list returns its normal empty response when the user has no entries.
 
 Authenticated users can review `GET /api/agreements/me` and submit Terms and
 privacy decisions to `POST /api/agreements/me`, using a unique `submissionId`
