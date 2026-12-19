@@ -7,6 +7,8 @@ namespace HeartLog.DAL.Repositories;
 
 public class EmotionEntriesRepository : IEmotionEntriesRepository
 {
+    public Task<int> DeleteAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.EmotionEntries.Where(entry => entry.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     private readonly ApplicationDbContext _context;
 
     public EmotionEntriesRepository(ApplicationDbContext context)
@@ -45,6 +47,9 @@ public class EmotionEntriesRepository : IEmotionEntriesRepository
         return await _context.EmotionEntries
             .CountAsync(entry => entry.UserId == userId, cancellationToken);
     }
+
+    public Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.EmotionEntries.AnyAsync(entry => entry.UserId == userId, cancellationToken);
 
     public async Task<DateTime?> GetLatestOccurredAtByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
