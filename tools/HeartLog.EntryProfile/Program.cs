@@ -66,8 +66,14 @@ try
     builder.Services.AddScoped<IEmotionEntriesRepository, EmotionEntriesRepository>();
     builder.Services.AddScoped<IEmotionsRepository, EmotionsRepository>();
     builder.Services.AddScoped<IAgreementRepository, AgreementRepository>();
+    builder.Services.AddScoped<IJournalLock, JournalLock>();
+    builder.Services.AddScoped<IUserRepository, UserRepository>();
+    builder.Services.Configure<HeartLog.BLL.Models.Agreements.LegalSettings>(_ => { });
+    builder.Services.AddSingleton(HeartLog.BLL.Models.Agreements.LegalReleaseLoader.Load(
+        Path.Combine(AppContext.BaseDirectory, "legal", "legal-release.json"),
+        Path.Combine(AppContext.BaseDirectory, "legal", "shared"), false));
+    builder.Services.AddScoped<IAgreementService, HeartLog.BLL.Services.AgreementService>();
     builder.Services.AddScoped<IJournalConsentService, HeartLog.BLL.Services.JournalConsentService>();
-    builder.Services.AddScoped<HeartLog.Api.Services.JournalConsentFilter>();
     builder.Services.AddScoped<IEmotionEntryService, EmotionEntryService>();
     builder.Services.AddAuthentication("profile").AddScheme<AuthenticationSchemeOptions, ProfileAuth>("profile", _ => { });
     builder.Services.AddAuthorization();

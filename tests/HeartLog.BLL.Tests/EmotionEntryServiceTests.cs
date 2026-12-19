@@ -1,3 +1,4 @@
+using HeartLog.BLL.Models.Agreements;
 using HeartLog.BLL.Exceptions;
 using HeartLog.BLL.Services.Encryption;
 using HeartLog.DAL.Interfaces;
@@ -81,7 +82,7 @@ public sealed class EmotionEntryServiceTests
     }
 
     private static EmotionEntryService Service(Entries entries) => new(new Emotions(), entries,
-        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"));
+        new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(false), new JournalLock());
 
     [Theory]
     [InlineData("notGranted")]
@@ -90,15 +91,61 @@ public sealed class EmotionEntryServiceTests
     {
         var entries = new Entries();
         var service = new EmotionEntryService(new Emotions(), entries,
-            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent(status));
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent(status), new Agreements(false), new JournalLock());
         var owner = Guid.NewGuid();
         var id = Guid.NewGuid();
-        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetAllByUserAsync(owner));
+        Assert.Empty(await service.GetAllByUserAsync(owner));
         await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetSummaryAsync(owner));
         await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.CreateEmotionEntryAsync(owner, ["joy"], "joy", null, null));
         await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.UpdateEmotionEntryAsync(owner, id, ["joy"], "joy", null, null));
         await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.DeleteEmotionEntryAsync(owner, id));
         Assert.Equal(0, entries.Saves);
+    }
+
+    [Fact]
+    public async Task ListWithoutConsentChecksOnlyOwnersEntryExistence()
+    {
+        var owner = Guid.NewGuid();
+        var entries = new Entries { Row = new EmotionEntry { UserId = Guid.NewGuid() } };
+        var service = new EmotionEntryService(new Emotions(), entries,
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("withdrawn"), new Agreements(false), new JournalLock());
+        Assert.Empty(await service.GetAllByUserAsync(owner));
+        entries.Row.UserId = owner;
+        await Assert.ThrowsAsync<JournalConsentRequiredException>(() => service.GetAllByUserAsync(owner));
+        Assert.Equal(0, entries.ListReads);
+    }
+
+    [Fact]
+    public async Task JournalOperationsRequireCurrentAgreementsWithoutHttp()
+    {
+        var entries = new Entries();
+        var service = new EmotionEntryService(new Emotions(), entries,
+            new EntryEncryption("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), new Consent("granted"), new Agreements(true), new JournalLock());
+        var owner = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.GetAllByUserAsync(owner));
+        await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.GetSummaryAsync(owner));
+        await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.CreateEmotionEntryAsync(owner, ["joy"], "joy", null, null));
+        await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.UpdateEmotionEntryAsync(owner, id, ["joy"], "joy", null, null));
+        await Assert.ThrowsAsync<AgreementsRequiredException>(() => service.DeleteEmotionEntryAsync(owner, id));
+        Assert.Equal(0, entries.Saves);
+    }
+
+    private sealed class Agreements(bool required) : IAgreementService
+    {
+        public Task<IReadOnlyList<AgreementStatus>> GetStatusAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AgreementStatus>>([new AgreementStatus("terms", "v1", "hash", "url", "statement", null, null, required)]);
+        public IReadOnlyList<LegalRequirement> GetRequirements() => throw new NotSupportedException();
+        public LegalRelease GetLegalRelease() => throw new NotSupportedException();
+        public Task<AgreementResult> GrantConsentAsync(Guid providerId, ConsentCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgreementResult> WithdrawConsentAsync(Guid providerId, Guid submissionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgreementResult> SubmitAsync(Guid providerId, AgreementCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class JournalLock : IJournalLock
+    {
+        public Task AcquireAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task WithLockAsync(Guid userId, Func<Task> action, CancellationToken cancellationToken = default) => action();
     }
 
     private sealed class Consent(string status) : IJournalConsentService
@@ -117,12 +164,15 @@ public sealed class EmotionEntryServiceTests
 
     private sealed class Entries : IEmotionEntriesRepository
     {
+        public Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(Row?.UserId == userId);
+        public Task<int> DeleteAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public EmotionEntry? Row;
         public int Saves;
+        public int ListReads;
         public Task AddAsync(EmotionEntry entry, CancellationToken cancellationToken = default) { Row = entry; return Task.CompletedTask; }
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) { Saves++; return Task.CompletedTask; }
         public Task<EmotionEntry?> GetByIdAndUserIdAsync(Guid id, Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(Row?.Id == id && Row.UserId == userId ? Row : null);
-        public Task<List<EmotionEntry>> GetAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(Row is not null && Row.UserId == userId ? new List<EmotionEntry> { Row } : []);
+        public Task<List<EmotionEntry>> GetAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) { ListReads++; return Task.FromResult(Row is not null && Row.UserId == userId ? new List<EmotionEntry> { Row } : []); }
         public Task<bool> DeleteByIdAndUserIdAsync(Guid id, Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<int> CountByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DateTime?> GetLatestOccurredAtByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
