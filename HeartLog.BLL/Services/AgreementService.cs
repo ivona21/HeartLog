@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace HeartLog.BLL.Services;
 
-public sealed class AgreementService(IAgreementRepository repository, IUserRepository users, LegalRelease legal, IOptions<LegalSettings> options) : IAgreementService
+public sealed class AgreementService(IAgreementRepository repository, IUserRepository users, LegalRelease legal, IOptions<LegalSettings> options, IEmotionEntriesRepository entries, IJournalLock journalLock) : IAgreementService
 {
     private bool AllowLegacy => options.Value.AllowLegacyClients;
 
@@ -38,6 +38,7 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
         {
             var user = await users.GetBySupabaseUserIdAsync(providerId);
             if (user is null || user.DeletionRequestedAt is not null) throw new UnauthorizedAccessException();
+            await journalLock.AcquireAsync(user.Id, ct);
             var existing = await repository.GetSubmissionAsync(user.Id, command.SubmissionId, ct);
             if (existing.Count != 0)
             {
@@ -57,7 +58,34 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
             {
                 UserId = user.Id, AgreementKey = AgreementCatalog.JournalProcessing, Action = AgreementAction.Granted, Statement = command.Statement, Source = "journalPrompt",
                 ConsentId = EmptyToNull(command.ConsentId), Version = EmptyToNull(command.ConsentVersion), ContentHash = EmptyToNull(command.ContentHash),
-                OccurredAtUtc = DateTime.UtcNow, SubmissionId = command.SubmissionId
+                OccurredAtUtc = await NextConsentTimeAsync(user.Id, ct), SubmissionId = command.SubmissionId
+            }]);
+            await repository.SaveChangesAsync(ct);
+        }, ct);
+        return result;
+    }
+
+    public async Task<AgreementResult> WithdrawConsentAsync(Guid providerId, Guid submissionId, CancellationToken ct = default)
+    {
+        if (submissionId == Guid.Empty) return AgreementResult.Required;
+        var result = AgreementResult.Success;
+        await users.WithProviderLockAsync(providerId, async () =>
+        {
+            var user = await users.GetBySupabaseUserIdAsync(providerId);
+            if (user is null || user.DeletionRequestedAt is not null) throw new UnauthorizedAccessException();
+            await journalLock.AcquireAsync(user.Id, ct);
+            var prior = await repository.GetSubmissionAsync(user.Id, submissionId, ct);
+            if (prior.Count > 0)
+            {
+                if (prior.Count != 1 || prior[0].AgreementKey != AgreementCatalog.JournalProcessing || prior[0].Action != AgreementAction.Withdrawn)
+                    result = AgreementResult.SubmissionIdReused;
+                return;
+            }
+            await entries.DeleteAllByUserIdAsync(user.Id, ct);
+            repository.AddEvents([new AgreementEvent
+            {
+                UserId = user.Id, AgreementKey = AgreementCatalog.JournalProcessing, Action = AgreementAction.Withdrawn,
+                Source = "journalWithdrawal", OccurredAtUtc = await NextConsentTimeAsync(user.Id, ct), SubmissionId = submissionId
             }]);
             await repository.SaveChangesAsync(ct);
         }, ct);
@@ -97,4 +125,14 @@ public sealed class AgreementService(IAgreementRepository repository, IUserRepos
         (AllowLegacy && string.IsNullOrEmpty(item.ContentHash) && AgreementCatalog.IsCurrent(item.Key, item.Version));
 
     private static string? EmptyToNull(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    // Called under the journal lock. Preserve event order even across clock skew and PostgreSQL's microsecond precision.
+    private async Task<DateTime> NextConsentTimeAsync(Guid userId, CancellationToken ct)
+    {
+        var events = await repository.GetEventsAsync(userId, ct);
+        var previous = events.Where(e => e.AgreementKey == AgreementCatalog.JournalProcessing)
+            .Select(e => (DateTime?)e.OccurredAtUtc).Max();
+        var now = DateTime.UtcNow;
+        return previous.HasValue && now <= previous.Value.AddTicks(10) ? previous.Value.AddTicks(10) : now;
+    }
 }
