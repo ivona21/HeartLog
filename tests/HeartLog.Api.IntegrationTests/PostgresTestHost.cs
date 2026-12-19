@@ -53,6 +53,24 @@ internal sealed class PostgresTestHost : IAsyncDisposable
     public static readonly Guid Calm = Guid.Parse("55555555-5555-4555-8555-555555555555");
     public static readonly Guid Hope = Guid.Parse("66666666-6666-4666-8666-666666666666");
     public const string Key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    public static HeartLog.BLL.Models.Agreements.LegalRelease Legal
+    {
+        get
+        {
+            var legalDirectory = Path.Combine(AppContext.BaseDirectory, "legal");
+            try
+            {
+                return HeartLog.BLL.Models.Agreements.LegalReleaseLoader.Load(
+                    Path.Combine(legalDirectory, "legal-release.json"),
+                    Path.Combine(legalDirectory, "shared"), false);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new InvalidOperationException(
+                    $"Legal test content is missing from '{legalDirectory}'. Check that the API project's legal content files were copied to the test output.", exception);
+            }
+        }
+    }
     private readonly string _adminConnection;
     private readonly string _database = "heartlog_integration_" + Guid.NewGuid().ToString("N");
     private WebApplication? _app;
@@ -73,7 +91,7 @@ internal sealed class PostgresTestHost : IAsyncDisposable
         ConnectionString = connection.ConnectionString;
     }
 
-    public static async Task<PostgresTestHost> CreateAsync(bool legacy = false)
+    public static async Task<PostgresTestHost> CreateAsync(bool legacy = false, bool withAgreements = true)
     {
         var host = new PostgresTestHost();
         await using var admin = new NpgsqlConnection(host._adminConnection);
@@ -91,6 +109,16 @@ internal sealed class PostgresTestHost : IAsyncDisposable
                 new Emotion { Id = Calm, Key = "test-calm", Level = EmotionLevel.Core },
                 new Emotion { Id = Hope, Key = "test-hope", Level = EmotionLevel.Core });
             await db.SaveChangesAsync();
+            if (!legacy && withAgreements)
+            {
+                foreach (var id in new[] { Owner, Other })
+                {
+                    db.AgreementEvents.Add(new AgreementEvent { UserId = id, AgreementKey = HeartLog.BLL.Models.Agreements.AgreementCatalog.JournalProcessing,
+                        Action = "granted", Source = "test", OccurredAtUtc = DateTime.UtcNow, SubmissionId = Guid.NewGuid() });
+                    AddCurrentAgreements(db, id);
+                }
+                await db.SaveChangesAsync();
+            }
             return host;
         }
         catch
@@ -103,6 +131,19 @@ internal sealed class PostgresTestHost : IAsyncDisposable
     public ApplicationDbContext CreateDb() => new(new DbContextOptionsBuilder<ApplicationDbContext>()
         .UseNpgsql(ConnectionString).Options);
 
+    public static void AddCurrentAgreements(ApplicationDbContext db, Guid userId)
+    {
+        var legal = Legal;
+        var submissionId = Guid.NewGuid();
+        foreach (var (key, version, hash, action) in new[]
+        {
+            ("terms", legal.Terms.Version, legal.Terms.Sha256, "accepted"),
+            ("privacyPolicy", legal.Privacy.Version, legal.Privacy.Sha256, "acknowledged")
+        })
+            db.AgreementEvents.Add(new AgreementEvent { UserId = userId, AgreementKey = key, Version = version,
+                ContentHash = hash, Action = action, Source = "test", OccurredAtUtc = DateTime.UtcNow, SubmissionId = submissionId });
+    }
+
     public async Task MigrateAsync(string? target = null)
     {
         await using var db = CreateDb();
@@ -111,14 +152,14 @@ internal sealed class PostgresTestHost : IAsyncDisposable
 
     public IServiceProvider Services => _app!.Services;
 
-    public async Task StartAsync(Action<IServiceCollection>? configure = null)
+    public async Task StartAsync(Action<IServiceCollection>? configure = null, bool allowLegacy = false)
     {
         // Compose the real request path without executing Program.cs: no .env, external
         // identity provider, mail workers, production secrets, or production connection.
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        { ["Frontend:BaseUrl"] = "https://frontend.example.invalid/" });
+        { ["Frontend:BaseUrl"] = "https://frontend.example.invalid/", ["Legal:AllowLegacyClients"] = allowLegacy.ToString() });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(Logs);
@@ -128,8 +169,15 @@ internal sealed class PostgresTestHost : IAsyncDisposable
         builder.Services.AddControllers().AddApplicationPart(typeof(EmotionEntriesController).Assembly)
             .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
         builder.Services.AddDbContext<ApplicationDbContext>(o => o.UseNpgsql(ConnectionString));
+        builder.Services.AddSingleton(Legal);
         builder.Services.AddSingleton(new EntryEncryption(Key));
         builder.Services.AddScoped<IEmotionEntryService, EmotionEntryService>();
+        builder.Services.AddScoped<IAgreementRepository, AgreementRepository>();
+        builder.Services.AddScoped<IJournalLock, JournalLock>();
+        builder.Services.Configure<HeartLog.BLL.Models.Agreements.LegalSettings>(builder.Configuration.GetSection("Legal"));
+        builder.Services.AddScoped<IAgreementService, HeartLog.BLL.Services.AgreementService>();
+        builder.Services.AddScoped<IRegistrationAgreementService, HeartLog.BLL.Services.RegistrationAgreementService>();
+        builder.Services.AddScoped<IJournalConsentService, HeartLog.BLL.Services.JournalConsentService>();
         builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<IEmotionsRepository, EmotionsRepository>();

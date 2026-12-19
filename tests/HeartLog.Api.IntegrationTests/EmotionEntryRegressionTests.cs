@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using HeartLog.Api.DTOs;
 
 namespace HeartLog.Api.IntegrationTests;
@@ -8,6 +9,35 @@ namespace HeartLog.Api.IntegrationTests;
 public sealed class EmotionEntryRegressionTests
 {
     private const string Route = "/api/emotion-entries";
+
+    [PostgresFact]
+    public async Task ListWithoutConsentReturnsEmptyOnlyWhenOwnerHasNoEntries()
+    {
+        await using var host = await PostgresTestHost.CreateAsync();
+        await host.StartAsync();
+        using var owner = host.Client(PostgresTestHost.Owner);
+        using var other = host.Client(PostgresTestHost.Other);
+        var ownerEntry = await Create(owner, DateTime.UtcNow);
+        await Create(other, DateTime.UtcNow);
+        Assert.Single(await List(owner));
+        await host.ScalarAsync("DELETE FROM \"AgreementEvents\" WHERE \"UserId\"=@user AND \"AgreementKey\"='journalProcessing' RETURNING 1", ("user", PostgresTestHost.Owner));
+        using var denied = await owner.GetAsync(Route);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal("journal_consent_required", (await denied.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
+        await host.ScalarAsync("DELETE FROM \"EmotionEntries\" WHERE \"Id\"=@id RETURNING 1", ("id", ownerEntry.EntryId));
+        using var response = await owner.GetAsync(Route);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<EmotionEntryResponse>>>();
+        Assert.True(result!.Success);
+        Assert.Equal("Emotion entries retrieved successfully", result.Message);
+        Assert.Empty(result.Data!);
+        Assert.Single(await List(other));
+        using var save = await owner.PostAsJsonAsync(Route, new CreateEmotionEntryRequest { EmotionKeys = ["test-joy"], PrimaryEmotionKey = "test-joy" });
+        Assert.Equal(HttpStatusCode.Forbidden, save.StatusCode);
+        await host.ScalarAsync("DELETE FROM \"AgreementEvents\" WHERE \"UserId\"=@user AND \"AgreementKey\"='terms' RETURNING 1", ("user", PostgresTestHost.Owner));
+        using var legalDenied = await owner.GetAsync(Route);
+        Assert.Equal("agreements_required", (await legalDenied.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
+    }
 
     [PostgresFact]
     public async Task ListAndSummary_OrderAndScopeResults_AndDeletionRemovesThem()
